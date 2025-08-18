@@ -99,60 +99,45 @@ class RSIMeanReversionStrategy(Strategy):
         print(f"Parameters: {self.parameters}")
         
     def on_bar(self, symbol: str, bar: pd.Series) -> None:
-        """Process new bar"""
-        if not self.portfolio or not self.data_handler:
+        """Process new market data bar"""
+        if not self.portfolio:
             return
             
-        current_time = bar.name
-        if not isinstance(current_time, datetime):
-            return
-            
-        # Reset daily trade count if new day
-        self._check_and_reset_daily_count(current_time)
+        current_time = bar.get('timestamp', datetime.now())
         
-        # Check if within trading hours
+        # Check trading hours
         if not self._in_trading_hours(current_time.time()):
             return
             
-        # Check if close to market close - close all positions
-        if current_time.time() >= self.get_parameter('close_time'):
-            self._close_all_positions(symbol, bar)
-            return
-            
-        # Check max trades per day
+        # Check daily trade limit
+        self._check_and_reset_daily_count(current_time)
         if self.daily_trade_count >= self.get_parameter('max_trades_per_day'):
             return
             
         # Get historical data for indicators
-        lookback_period = max(
-            self.get_parameter('rsi_period'),
-            self.get_parameter('sma_period'),
-            self.get_parameter('atr_period')
-        ) + 5  # Extra buffer
+        bars = self.data_handler.get_latest_bars(symbol, max(30, self.get_parameter('rsi_period') + 10))
         
-        hist_bars = self.data_handler.get_latest_bars(symbol, lookback_period)
-        if len(hist_bars) < lookback_period:
+        if bars is None or len(bars) < self.get_parameter('rsi_period'):
+            print(f"⏳ {symbol} - Waiting for more data (have {len(bars) if bars is not None else 0} bars, need {self.get_parameter('rsi_period')})")
             return
             
+        print(f"📈 {symbol} - Processing bar at {current_time.strftime('%H:%M:%S')} with {len(bars)} bars")
+        
         # Calculate indicators
-        close_prices = hist_bars['close']
-        high_prices = hist_bars['high']
-        low_prices = hist_bars['low']
+        rsi = self.calculate_rsi(bars['close'], self.get_parameter('rsi_period'))
+        sma = self.calculate_sma(bars['close'], self.get_parameter('sma_period'))
+        atr = self.calculate_atr(bars, self.get_parameter('atr_period'))
         
-        rsi = RSI(close_prices, self.get_parameter('rsi_period'))
-        sma = SMA(close_prices, self.get_parameter('sma_period'))
-        atr = ATR(high_prices, low_prices, close_prices, self.get_parameter('atr_period'))
-        
-        if rsi.iloc[-1] is None or sma.iloc[-1] is None or atr.iloc[-1] is None:
-            return
-            
+        # Get current values
         current_rsi = rsi.iloc[-1]
         current_sma = sma.iloc[-1]
         current_atr = atr.iloc[-1]
         current_price = bar['close']
         
         # Volatility filter
-        if current_atr < (current_price * self.get_parameter('atr_volatility_filter')):
+        volatility_threshold = current_price * self.get_parameter('atr_volatility_filter')
+        if current_atr < volatility_threshold:
+            print(f"⚡ {symbol} - Low volatility: ATR {current_atr:.2f} < {volatility_threshold:.2f}, skipping")
             return
             
         # Get current position
@@ -164,6 +149,7 @@ class RSIMeanReversionStrategy(Strategy):
         
         # Check for exits on existing positions
         if current_quantity != 0:
+            print(f"👀 {symbol} - Checking exits for position: {current_quantity}")
             self._check_exits(symbol, bar, current_rsi, current_quantity)
             
         # Check for new entries (only if no position)
@@ -177,13 +163,24 @@ class RSIMeanReversionStrategy(Strategy):
                       atr: float, price: float) -> None:
         """Check for entry signals"""
         
+        # Debug output for RSI signals
+        rsi_oversold = self.get_parameter('rsi_oversold')
+        rsi_overbought = self.get_parameter('rsi_overbought')
+        
+        print(f"📊 {symbol} - RSI: {rsi:.2f}, Price: ${price:.2f}, SMA: ${sma:.2f}")
+        print(f"🎯 Thresholds - Oversold: {rsi_oversold}, Overbought: {rsi_overbought}")
+        
         # Long entry: RSI oversold and price above SMA
-        if (rsi < self.get_parameter('rsi_oversold') and price > sma):
+        if (rsi < rsi_oversold and price > sma):
+            print(f"🚀 LONG SIGNAL: RSI {rsi:.2f} < {rsi_oversold} and Price ${price:.2f} > SMA ${sma:.2f}")
             self._enter_long(symbol, bar, atr, price)
             
         # Short entry: RSI overbought and price below SMA  
-        elif (rsi > self.get_parameter('rsi_overbought') and price < sma):
+        elif (rsi > rsi_overbought and price < sma):
+            print(f"🔻 SHORT SIGNAL: RSI {rsi:.2f} > {rsi_overbought} and Price ${price:.2f} < SMA ${sma:.2f}")
             self._enter_short(symbol, bar, atr, price)
+        else:
+            print(f"⏸️  No signal - RSI in neutral zone or price/SMA condition not met")
     
     def _enter_long(self, symbol: str, bar: pd.Series, atr: float, price: float) -> None:
         """Enter long position"""
@@ -191,47 +188,53 @@ class RSIMeanReversionStrategy(Strategy):
         # Calculate position size
         size = self._calculate_position_size(symbol, atr, price)
         if size <= 0:
+            print(f"❌ {symbol} - Invalid position size: {size}")
             return
             
+        print(f"📈 {symbol} - Entering LONG position: {size} contracts at ${price:.2f}")
+        
         # Place market order
         order_id = self.portfolio.place_order(
             symbol=symbol,
             side=OrderSide.BUY,
             quantity=size,
             order_type=OrderType.MARKET,
-            timestamp=bar.name
+            timestamp=bar.get('timestamp', datetime.now())
         )
         
-        # Calculate stop and target levels
-        stop_price = price - (atr * self.get_parameter('stop_atr_multiplier'))
-        target_price = price + (atr * self.get_parameter('target_atr_multiplier'))
-        
-        # Place stop loss order
-        stop_order_id = self.portfolio.place_order(
-            symbol=symbol,
-            side=OrderSide.SELL,
-            quantity=size,
-            order_type=OrderType.STOP,
-            stop_price=stop_price,
-            timestamp=bar.name
-        )
-        
-        # Place target order
-        target_order_id = self.portfolio.place_order(
-            symbol=symbol,
-            side=OrderSide.SELL,
-            quantity=size,
-            order_type=OrderType.LIMIT,
-            price=target_price,
-            timestamp=bar.name
-        )
-        
-        # Track orders
-        self.pending_stop_orders[order_id] = stop_order_id
-        self.pending_target_orders[order_id] = target_order_id
-        
-        self.daily_trade_count += 1
-        print(f"Long entry: {symbol} @ {price:.2f}, Stop: {stop_price:.2f}, Target: {target_price:.2f}")
+        if order_id:
+            print(f"✅ {symbol} - LONG order placed: {order_id}")
+            
+            # Calculate stop and target levels
+            stop_price = price - (atr * self.get_parameter('stop_atr_multiplier'))
+            target_price = price + (atr * self.get_parameter('target_atr_multiplier'))
+            
+            print(f"🛑 {symbol} - Stop: ${stop_price:.2f}, Target: ${target_price:.2f}")
+            
+            # Place protective stop
+            stop_order_id = self.portfolio.place_order(
+                symbol=symbol,
+                side=OrderSide.SELL,
+                quantity=size,
+                order_type=OrderType.STOP,
+                stop_price=stop_price,
+                timestamp=bar.get('timestamp', datetime.now())
+            )
+            
+            # Place profit target
+            target_order_id = self.portfolio.place_order(
+                symbol=symbol,
+                side=OrderSide.SELL,
+                quantity=size,
+                order_type=OrderType.LIMIT,
+                price=target_price,
+                timestamp=bar.get('timestamp', datetime.now())
+            )
+            
+            self.daily_trade_count += 1
+            print(f"📊 {symbol} - Daily trade count: {self.daily_trade_count}")
+        else:
+            print(f"❌ {symbol} - Failed to place LONG order")
     
     def _enter_short(self, symbol: str, bar: pd.Series, atr: float, price: float) -> None:
         """Enter short position"""

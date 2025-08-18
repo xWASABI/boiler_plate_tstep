@@ -1,0 +1,40 @@
+{
+  "strategy_name": "RSI",
+  "strategy_params": {
+    "rsi_period": 14,
+    "sma_period": 20,
+    "atr_period": 14,
+    "rsi_oversold": 30,
+    "rsi_overbought": 70,
+    "risk_per_trade": 0.01,
+    "atr_volatility_filter": 0.005,
+    "stop_atr_multiplier": 1.0,
+    "target_atr_multiplier": 2.0,
+    "max_trades_per_day": 3
+  },
+  "symbols": [
+    "CON.F.US.MNQ.U25"
+  ],
+  "timeframe": "1m",
+  "paper_trading": true,
+  "initial_capital": 100000.0,
+  "enable_risk_management": true,
+  "risk_limits": {
+    "max_position_size": 5,
+    "max_total_positions": 10,
+    "max_position_value": 50000.0,
+    "daily_loss_limit": 1000.0,
+    "max_drawdown_pct": 5.0,
+    "max_consecutive_losses": 5,
+    "max_sector_exposure": 0.3,
+    "max_correlation_exposure": 0.5,
+    "trading_start_time": "09:30",
+    "trading_end_time": "16:00",
+    "forced_close_time": "15:55",
+    "max_volatility_threshold": 0.05,
+    "min_liquidity_threshold": 1000
+  },
+  "update_interval": 60.0,
+  "use_simulated_data": false,
+  "simulation_speed": 1.0
+}

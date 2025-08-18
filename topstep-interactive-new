@@ -1,0 +1,37 @@
+#!/bin/bash
+# Interactive CLI entry point for Topstep CLI
+# This script automatically handles the Python virtual environment
+
+# Get the directory where this script is located
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Check if virtual environment exists
+VENV_PATH="$SCRIPT_DIR/venv"
+PYTHON_PATH="$VENV_PATH/bin/python"
+
+if [ ! -f "$PYTHON_PATH" ]; then
+    echo "❌ Virtual environment not found at: $VENV_PATH"
+    echo "🔧 Please run setup first:"
+    echo "   cd $(basename $SCRIPT_DIR)"
+    echo "   ./setup.sh"
+    exit 1
+fi
+
+# Check if packages are installed
+if ! "$PYTHON_PATH" -c "import topstep_cli" 2>/dev/null; then
+    echo "❌ Topstep CLI not installed in virtual environment"
+    echo "🔧 Please run setup first:"
+    echo "   cd $(basename $SCRIPT_DIR)"
+    echo "   ./setup.sh"
+    exit 1
+fi
+
+# Set up Python path and run the interactive CLI
+export PYTHONPATH="$SCRIPT_DIR/src:$PYTHONPATH"
+exec "$PYTHON_PATH" -c "
+import sys
+import os
+sys.path.insert(0, os.path.join('$SCRIPT_DIR', 'src'))
+from topstep_cli.interactive import main
+main()
+"

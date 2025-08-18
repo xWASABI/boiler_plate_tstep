@@ -253,8 +253,9 @@ class InteractiveTopstepCLI:
                 "💼 Position Management", 
                 "📉 Historical Data",
                 "💰 Trade Data",
-                "� Backtesting",
-                "�📡 API Status"
+                "📈 Backtesting",
+                "🤖 Trade Automation",
+                "📡 API Status"
             ]
             
             self.print_menu("MAIN MENU", options)
@@ -280,6 +281,8 @@ class InteractiveTopstepCLI:
             elif choice == 8:
                 self.backtest_menu()
             elif choice == 9:
+                self.automation_menu()
+            elif choice == 10:
                 self.status_menu()
             elif choice == len(options) + 1:
                 continue
@@ -1608,6 +1611,445 @@ class InteractiveTopstepCLI:
                         
         except Exception as e:
             print(f"❌ Failed to load results: {e}")
+        
+        self.pause()
+
+    def get_available_trading_accounts(self):
+        """Get accounts that can be used for trading"""
+        try:
+            payload = {"onlyActiveAccounts": False}
+            response = self.api.make_authenticated_request('POST', '/api/Account/search', json=payload)
+            
+            if response.status_code == 200:
+                response_data = response.json()
+                
+                # The actual account data is in the response_data dictionary
+                if isinstance(response_data, list):
+                    accounts = response_data
+                elif isinstance(response_data, dict):
+                    # Try different possible keys for account data
+                    accounts = (response_data.get('data') or 
+                              response_data.get('accounts') or 
+                              response_data.get('result') or [])
+                else:
+                    accounts = []
+                
+                # Filter for accounts that can trade and are visible
+                trading_accounts = [
+                    acc for acc in accounts 
+                    if acc.get('canTrade', False) and acc.get('isVisible', False)
+                ]
+                return trading_accounts
+            else:
+                print(f"❌ API request failed with status {response.status_code}")
+                return []
+        except Exception as e:
+            print(f"❌ Error fetching accounts: {e}")
+            return []
+
+    def select_trading_account(self):
+        """Let user select a trading account"""
+        print("📊 Fetching available trading accounts...")
+        accounts = self.get_available_trading_accounts()
+        
+        if not accounts:
+            print("❌ No trading accounts available")
+            print("💡 Make sure you have active accounts with trading permissions")
+            return None
+        
+        print(f"\n📋 Available Trading Accounts ({len(accounts)} found):")
+        print("-" * 60)
+        
+        for i, account in enumerate(accounts, 1):
+            account_type = "SIM" if account.get('simulated', True) else "LIVE"
+            balance = account.get('balance', 0)
+            print(f"  {i}. {account['name']} (ID: {account['id']})")
+            print(f"     💰 Balance: ${balance:,.2f} | 🏷️  Type: {account_type}")
+            print()
+        
+        while True:
+            try:
+                choice = input(f"👉 Select account (1-{len(accounts)}) or 0 to cancel: ").strip()
+                
+                if choice == '0':
+                    return None
+                
+                choice_num = int(choice)
+                if 1 <= choice_num <= len(accounts):
+                    selected_account = accounts[choice_num - 1]
+                    print(f"✅ Selected: {selected_account['name']} (${selected_account['balance']:,.2f})")
+                    return selected_account
+                else:
+                    print(f"❌ Please enter a number between 1 and {len(accounts)}")
+            except ValueError:
+                print("❌ Please enter a valid number")
+
+    def automation_menu(self):
+        """Trade automation menu"""
+        # Check if automation is available
+        try:
+            from .automation.trade_automation import TradeAutomation, AutomationConfig
+            from .automation.risk_manager import RiskLimits
+            AUTOMATION_AVAILABLE = True
+        except ImportError:
+            print("❌ Trade automation framework not available")
+            print("📦 Install required dependencies or check installation")
+            self.pause()
+            return
+            
+        if not self.api.is_authenticated():
+            print("❌ Please login first to access trade automation features")
+            self.pause()
+            return
+            
+        while True:
+            self.clear_screen()
+            self.print_header()
+
+            options = [
+                "🚀 Start RSI Automation (Paper Trading)",
+                "📊 View Automation Status",
+                "⚙️  Create Custom RSI Configuration", 
+                "🧪 Test RSI Strategy with Simulation",
+                "📂 Load Configuration from File",
+                "💾 Export Sample Configuration",
+                "🛡️  Configure Risk Limits",
+                "⏹️  Stop Running Automation",
+                "🚨 Emergency Stop (Close All Positions)"
+            ]
+            
+            self.print_menu("TRADE AUTOMATION", options)
+            choice = self.get_user_choice(len(options) + 1)
+            
+            if choice == 0:
+                return
+            elif choice == 1:
+                self.start_rsi_automation()
+            elif choice == 2:
+                self.view_automation_status()
+            elif choice == 3:
+                self.create_custom_rsi_config()
+            elif choice == 4:
+                self.test_rsi_simulation()
+            elif choice == 5:
+                self.load_automation_config()
+            elif choice == 6:
+                self.export_sample_config()
+            elif choice == 7:
+                self.configure_risk_limits()
+            elif choice == 8:
+                self.stop_automation()
+            elif choice == 9:
+                self.emergency_stop_automation()
+            elif choice == len(options) + 1:
+                return
+
+    def start_rsi_automation(self):
+        """Start RSI automation with interactive setup"""
+        print("🚀 Start RSI Automation")
+        print("-" * 40)
+        
+        try:
+            from .automation.trade_automation import TradeAutomation, AutomationConfig
+            
+            print("⚠️  IMPORTANT: This will start with PAPER TRADING mode for safety")
+            print()
+            
+            # Step 1: Select trading account
+            print("� Step 1: Select Trading Account")
+            selected_account = self.select_trading_account()
+            if not selected_account:
+                print("❌ Account selection cancelled")
+                self.pause()
+                return
+            
+            account_id = selected_account['id']
+            account_name = selected_account['name']
+            account_balance = selected_account['balance']
+            
+            print(f"\n✅ Using Account: {account_name} (${account_balance:,.2f})")
+            print()
+            
+            # Step 2: Configure strategy parameters
+            print("🔧 Step 2: Configure RSI Strategy Parameters")
+            print()
+            
+            # Get parameters from user
+            symbol = input("📈 Trading Symbol [CON.F.US.MNQ.U25]: ").strip() or "CON.F.US.MNQ.U25"
+            
+            try:
+                rsi_period = int(input("📊 RSI Period [14]: ") or "14")
+                rsi_oversold = int(input("📉 RSI Oversold Level [30]: ") or "30") 
+                rsi_overbought = int(input("📈 RSI Overbought Level [70]: ") or "70")
+                risk_per_trade = float(input("💰 Risk per Trade (0.01 = 1%) [0.01]: ") or "0.01")
+                max_trades_per_day = int(input("🔢 Max Trades per Day [3]: ") or "3")
+            except ValueError:
+                print("❌ Invalid input. Using default values.")
+                rsi_period, rsi_oversold, rsi_overbought = 14, 30, 70
+                risk_per_trade, max_trades_per_day = 0.01, 3
+            
+            # Create configuration with account
+            config = AutomationConfig(
+                strategy_name="RSI",
+                strategy_params={
+                    'rsi_period': rsi_period,
+                    'rsi_oversold': rsi_oversold,
+                    'rsi_overbought': rsi_overbought,
+                    'risk_per_trade': risk_per_trade,
+                    'max_trades_per_day': max_trades_per_day
+                },
+                symbols=[symbol],
+                paper_trading=True,  # Always start with paper trading
+                initial_capital=account_balance,
+                account_id=account_id  # Add account ID to config
+            )
+            
+            print(f"\n📋 Configuration Summary:")
+            print(f"   Account: {account_name} (ID: {account_id})")
+            print(f"   Balance: ${account_balance:,.2f}")
+            print(f"   Symbol: {symbol}")
+            print(f"   RSI Period: {rsi_period}")
+            print(f"   Oversold/Overbought: {rsi_oversold}/{rsi_overbought}")
+            print(f"   Risk per Trade: {risk_per_trade*100}%")
+            print(f"   Max Trades/Day: {max_trades_per_day}")
+            print(f"   Mode: PAPER TRADING")
+            
+            confirm = input("\n✅ Start automation with these settings? (y/N): ").lower()
+            if confirm != 'y':
+                print("❌ Automation start cancelled")
+                self.pause()
+                return
+            
+            # Create and start automation
+            automation = TradeAutomation(self.api, config)
+            
+            print("\n🚀 Starting automation...")
+            if automation.start_automation():
+                print("✅ Automation started successfully!")
+                print("📊 Monitoring for 2 minutes...")
+                
+                try:
+                    automation.monitor_status(duration_minutes=2, check_interval=30)
+                except KeyboardInterrupt:
+                    print("\n⏹️  Monitoring stopped by user")
+                
+                print("\n📖 Automation is running in the background")
+                print("💡 Use 'View Automation Status' to monitor performance")
+                print("💡 Use 'Stop Running Automation' to stop safely")
+            else:
+                print("❌ Failed to start automation")
+                
+        except Exception as e:
+            print(f"❌ Error starting automation: {e}")
+        
+        self.pause()
+
+    def view_automation_status(self):
+        """View current automation status"""
+        print("📊 Automation Status")
+        print("-" * 40)
+        
+        # This is a placeholder - in a real implementation, you'd need
+        # to maintain automation session state
+        print("ℹ️  Status checking requires persistent automation session")
+        print("📝 Note: This is a demonstration interface")
+        print("🔧 For full automation control, use the CLI commands:")
+        print("   ./topstep-cli automation status")
+        print("   ./topstep-cli automation monitor")
+        
+        self.pause()
+
+    def create_custom_rsi_config(self):
+        """Create and save custom RSI configuration"""
+        print("⚙️  Create Custom RSI Configuration")
+        print("-" * 40)
+        
+        try:
+            from .automation.trade_automation import AutomationConfig
+            
+            # Get advanced parameters
+            print("🔧 Advanced RSI Strategy Configuration:")
+            
+            symbol = input("📈 Trading Symbol [CON.F.US.MNQ.U25]: ").strip() or "CON.F.US.MNQ.U25"
+            
+            try:
+                rsi_period = int(input("📊 RSI Period [14]: ") or "14")
+                sma_period = int(input("📈 SMA Filter Period [20]: ") or "20")
+                atr_period = int(input("📉 ATR Period [14]: ") or "14")
+                rsi_oversold = int(input("📉 RSI Oversold [30]: ") or "30")
+                rsi_overbought = int(input("📈 RSI Overbought [70]: ") or "70")
+                risk_per_trade = float(input("💰 Risk per Trade [0.01]: ") or "0.01")
+                stop_atr_mult = float(input("🛑 Stop Loss ATR Multiplier [1.0]: ") or "1.0")
+                target_atr_mult = float(input("🎯 Take Profit ATR Multiplier [2.0]: ") or "2.0")
+                max_trades = int(input("🔢 Max Trades per Day [3]: ") or "3")
+            except ValueError:
+                print("❌ Invalid input. Using defaults.")
+                rsi_period, sma_period, atr_period = 14, 20, 14
+                rsi_oversold, rsi_overbought = 30, 70
+                risk_per_trade = 0.01
+                stop_atr_mult, target_atr_mult = 1.0, 2.0
+                max_trades = 3
+            
+            # Create configuration
+            config = AutomationConfig(
+                strategy_name="RSI",
+                strategy_params={
+                    'rsi_period': rsi_period,
+                    'sma_period': sma_period,
+                    'atr_period': atr_period,
+                    'rsi_oversold': rsi_oversold,
+                    'rsi_overbought': rsi_overbought,
+                    'risk_per_trade': risk_per_trade,
+                    'stop_atr_multiplier': stop_atr_mult,
+                    'target_atr_multiplier': target_atr_mult,
+                    'max_trades_per_day': max_trades
+                },
+                symbols=[symbol],
+                paper_trading=True
+            )
+            
+            # Save configuration
+            config_dir = Path.home() / ".topstep-cli" / "automation"
+            config_dir.mkdir(parents=True, exist_ok=True)
+            
+            filename = input(f"\n💾 Save as [custom_rsi_config.json]: ").strip() or "custom_rsi_config.json"
+            if not filename.endswith('.json'):
+                filename += '.json'
+            
+            filepath = config_dir / filename
+            
+            automation = TradeAutomation(self.api, config)
+            automation.save_config_to_file(str(filepath))
+            
+            print(f"✅ Configuration saved to: {filepath}")
+            print(f"🚀 To use: ./topstep-cli automation start -c {filepath}")
+            
+        except Exception as e:
+            print(f"❌ Error creating configuration: {e}")
+        
+        self.pause()
+
+    def test_rsi_simulation(self):
+        """Test RSI strategy with simulated data"""
+        print("🧪 Test RSI Strategy Simulation")
+        print("-" * 40)
+        
+        print("ℹ️  This feature requires the full automation system")
+        print("🔧 Use CLI command for testing:")
+        print("   ./topstep-cli automation test-rsi --symbol CON.F.US.MNQ.U25 --duration 5")
+        print()
+        print("📖 The test will:")
+        print("   • Use historical data for simulation")
+        print("   • Run at accelerated speed")
+        print("   • Show real-time performance metrics")
+        print("   • Generate final results report")
+        
+        self.pause()
+
+    def load_automation_config(self):
+        """Load automation configuration from file"""
+        print("📂 Load Configuration File")
+        print("-" * 40)
+        
+        config_dir = Path.home() / ".topstep-cli" / "automation"
+        
+        if config_dir.exists():
+            config_files = list(config_dir.glob("*.json"))
+            if config_files:
+                print("📁 Available configuration files:")
+                for i, filepath in enumerate(config_files, 1):
+                    print(f"   {i}. {filepath.name}")
+                print()
+                
+                try:
+                    choice = int(input("Choose file (number): "))
+                    if 1 <= choice <= len(config_files):
+                        selected_file = config_files[choice - 1]
+                        print(f"📄 Selected: {selected_file}")
+                        print(f"🚀 To use: ./topstep-cli automation start -c {selected_file}")
+                    else:
+                        print("❌ Invalid choice")
+                except ValueError:
+                    print("❌ Invalid input")
+            else:
+                print("📭 No configuration files found")
+                print("💡 Create one using 'Create Custom RSI Configuration'")
+        else:
+            print("📭 Configuration directory doesn't exist")
+            print("💡 Create configurations first")
+        
+        self.pause()
+
+    def export_sample_config(self):
+        """Export sample configuration file"""
+        print("💾 Export Sample Configuration")
+        print("-" * 40)
+        
+        print("🔧 Use CLI command to export sample:")
+        print("   ./topstep-cli automation export-sample-config")
+        print()
+        print("📖 This creates a comprehensive configuration file with:")
+        print("   • Complete RSI strategy parameters")
+        print("   • Risk management settings")
+        print("   • Trading time limits")
+        print("   • Position size controls")
+        
+        self.pause()
+
+    def configure_risk_limits(self):
+        """Configure risk management limits"""
+        print("🛡️  Configure Risk Limits")
+        print("-" * 40)
+        
+        print("⚠️  Risk management is critical for automated trading")
+        print()
+        print("🔧 Key risk settings include:")
+        print("   • Daily loss limits")
+        print("   • Maximum position sizes")
+        print("   • Drawdown thresholds")
+        print("   • Trading time windows")
+        print("   • Emergency stop conditions")
+        print()
+        print("📝 Edit risk limits in configuration files or use:")
+        print("   ./topstep-cli automation create-configs")
+        
+        self.pause()
+
+    def stop_automation(self):
+        """Stop running automation"""
+        print("⏹️  Stop Automation")
+        print("-" * 40)
+        
+        print("⚠️  This requires an active automation session")
+        print("🔧 Use CLI command to stop:")
+        print("   ./topstep-cli automation stop")
+        print()
+        print("📖 This will:")
+        print("   • Stop placing new orders")
+        print("   • Close existing positions safely")
+        print("   • Generate session summary")
+        
+        self.pause()
+
+    def emergency_stop_automation(self):
+        """Emergency stop - immediate position closure"""
+        print("🚨 Emergency Stop")
+        print("-" * 40)
+        
+        print("⚠️  EMERGENCY STOP - Use only in critical situations")
+        print("🔧 Use CLI command for emergency stop:")
+        print("   ./topstep-cli automation emergency-stop")
+        print()
+        print("📖 Emergency stop will:")
+        print("   • Immediately close ALL positions")
+        print("   • Cancel ALL pending orders")
+        print("   • Block new trade entries")
+        print("   • Generate emergency report")
+        print()
+        print("🚨 Only use when:")
+        print("   • Market conditions are extreme")
+        print("   • System is malfunctioning")
+        print("   • Risk limits are breached")
         
         self.pause()
 

@@ -2,11 +2,14 @@
 
 # Topstep API CLI Setup Script
 # Comprehensive installation with error handling and system checks
+# Includes full automation system deployment for easy user setup
 
 set -e  # Exit on any error
 
-echo "🚀 Topstep API CLI - Automated Setup"
-echo "====================================="
+echo "🚀 Topstep API CLI - Complete Automation Setup"
+echo "================================================"
+echo "🎯 RSI Strategy Automation & Backtesting System"
+echo "================================================"
 
 # Color codes for output
 RED='\033[0;31m'

@@ -26,6 +26,14 @@ except ImportError:
     def add_backtest_commands(cli):
         pass  # No-op if backtesting not available
 
+# Try to import automation commands (optional dependency)
+try:
+    from .automation.cli_commands import automation_group
+    AUTOMATION_AVAILABLE = True
+except ImportError:
+    AUTOMATION_AVAILABLE = False
+    automation_group = None
+
 
 # Global API client instance
 api = TopstepAPI()
@@ -534,6 +542,11 @@ def main():
     # Add backtesting commands to CLI if available
     if BACKTESTING_AVAILABLE:
         add_backtest_commands(cli)
+    
+    # Add automation commands to CLI if available
+    if AUTOMATION_AVAILABLE and automation_group:
+        cli.add_command(automation_group)
+    
     cli(obj={'api_client': api})
 
 
