@@ -1,121 +1,124 @@
-# Topstep API CLI
+# Topstep Trading Platform Boilerplate
 
-A comprehensive command-line interface for the Topstep trading API with both interactive and command-line modes.
+A full-stack boilerplate application for the Topstep Trading Platform, implementing all endpoints from the Topstep API specification.
 
-## 🚀 Quick Start
+## Project Structure
+
+```
+├── api/                # Backend API service (Python FastAPI)
+│   ├── app/            # Application code
+│   │   ├── core/       # Core functionality and configuration
+│   │   ├── models/     # Pydantic data models
+│   │   ├── routers/    # API route handlers
+│   │   └── services/   # Service layer for API calls
+│   ├── main.py         # FastAPI application entry point
+│   ├── .env            # Environment variables
+│   └── requirements.txt # Python dependencies
+│
+├── ui/                 # Frontend React application
+│   ├── public/         # Static files
+│   ├── src/            # Source code
+│   │   ├── components/ # React components (atomic design)
+│   │   │   ├── atoms/  # Basic building blocks
+│   │   │   ├── molecules/ # Combinations of atoms
+│   │   │   ├── organisms/ # Combinations of molecules
+│   │   │   └── templates/ # Page layouts
+│   │   ├── constants/  # Global constants
+│   │   ├── context/    # React context providers
+│   │   ├── hooks/      # Custom React hooks
+│   │   ├── pages/      # Full pages
+│   │   ├── services/   # API services
+│   │   ├── styles/     # Global styles
+│   │   └── utils/      # Utility functions
+│   ├── .env            # Environment variables
+│   └── package.json    # Dependencies
+│
+└── config/             # Shared configuration
+    └── topstep-swagger.json  # Swagger API specification
+```
+
+## Getting Started
+
+### Using the Run Scripts
+
+The easiest way to start both the frontend and backend:
+
+#### On Unix/Mac
 
 ```bash
-# Run the automated setup
-chmod +x scripts/setup.sh
-./scripts/setup.sh
-
-# Activate the environment
-source venv/bin/activate
-
-# Start the interactive CLI
-./topstep-interactive
-
-# Or use command-line mode
-./topstep-cli --help
+./run.sh
 ```
 
-## 📁 Project Structure
+#### On Windows
 
 ```
-topstep-api-cli/
-├── src/topstep_cli/          # Main package source code
-│   ├── api_client.py         # Core API client
-│   ├── cli.py               # Command-line interface
-│   ├── interactive.py       # Interactive menu system
-│   └── __init__.py          # Package initialization
-├── docs/                    # Documentation
-│   ├── README.md           # Detailed documentation
-│   ├── GETTING_STARTED.md  # Quick start guide
-│   ├── TROUBLESHOOTING.md  # Common issues
-│   └── BOILERPLATE_SUMMARY.md
-├── config/                  # Configuration files
-│   ├── config.example.json # Configuration template
-│   └── topstep-swagger.json # API specification
-├── scripts/                 # Setup and utility scripts
-│   └── setup.sh            # Automated installation
-├── topstep-cli             # CLI entry point
-├── topstep-interactive     # Interactive entry point
-├── setup.py               # Package setup
-├── requirements.txt       # Python dependencies
-└── venv/                  # Virtual environment (created by setup)
+run.bat
 ```
 
-## 📚 Documentation
+This will start both the frontend and backend servers:
 
-- **[Main Documentation](docs/README.md)** - Complete feature guide
-- **[Getting Started](docs/GETTING_STARTED.md)** - Quick setup and usage
-- **[Troubleshooting](docs/TROUBLESHOOTING.md)** - Common issues and solutions
-- **[Boilerplate Summary](docs/BOILERPLATE_SUMMARY.md)** - Distribution overview
+- Frontend (UI): http://localhost:3000
+- Backend (API): http://localhost:8000
+- API Documentation: http://localhost:8000/docs
 
-## 🎯 Features
+### Running Components Separately
 
-- ✅ **Dual Interface**: Command-line + Interactive menu system
-- ✅ **Complete API Coverage**: All Topstep endpoints implemented
-- ✅ **User-Friendly**: Flexible date formats, timezone handling, formatted output
-- ✅ **Secure**: Token-based authentication with automatic storage
-- ✅ **Professional**: Clean code, comprehensive documentation, error handling
+#### Running the API Server
 
-## 💻 Usage Examples
-
-### Interactive Mode (Recommended for beginners)
 ```bash
-./topstep-interactive
+cd api
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn main:app --reload
 ```
 
-### Command Line Mode
+The API server will run on http://localhost:8000
+
+#### Running the UI
+
 ```bash
-# Login
-./topstep-cli auth login-key -u username -k api_key
-
-# Get historical data
-./topstep-cli history bars -c "CON.F.US.MNQ.U25" --start-date "2025-08-14" --unit Hour --limit 5
-
-# Search accounts
-./topstep-cli account search --active-only
+cd ui
+npm install
+npm start
 ```
 
-## 🔧 Requirements
+The UI will run on http://localhost:3000
 
-- Python 3.7+
-- Internet connection
-- Topstep API credentials
+## Features
 
-## 🧹 Cleanup & Reset
+- Authentication with API key
+- Account management
+- Contract search and details
+- Order management (search, place, cancel, modify)
+- Position management
+- Trade history
+- Historical data retrieval
+- Clean and minimal UI built with atomic design principles
 
-To reset the project to its original clean state (remove virtual environment, cache files, etc.):
+## Technologies
 
-### Basic Cleanup
-```bash
-# Unix/Linux/macOS
-./scripts/clean.sh
+### Frontend
+- React.js
+- React Router
+- Styled Components
+- Axios
 
-# Windows
-scripts\clean.bat
-scripts\clean.ps1  # PowerShell version
-```
+### Backend
+- Python 3.8-3.11 (Python 3.13 not currently supported)
+- FastAPI
+- Pydantic for data validation
+- JSON Web Tokens (JWT)
+- HTTPX for API calls
 
-### Advanced Cleanup (Cross-platform Python script)
-```bash
-python3 scripts/clean_advanced.py
-```
+## Implementation
 
-This removes:
-- Virtual environment (`venv/`)
-- Python cache files (`__pycache__/`, `*.pyc`)
-- Authentication tokens and config files
-- Log files and temporary files
-- IDE configuration files
-- Generated documentation
+This project follows the atomic design methodology for better component reusability and maintenance:
 
-## 📝 License
+1. **Atoms**: Basic UI components like buttons, inputs, and typography
+2. **Molecules**: Combinations of atoms that form simple UI components
+3. **Organisms**: Complex UI components composed of molecules and atoms
+4. **Templates**: Page layouts that organize organisms, molecules, and atoms
+5. **Pages**: Specific instances of templates with real content
 
-This project is provided as-is for educational and development purposes.
-
----
-
-🎉 **Ready to get started?** Check out the [Getting Started Guide](docs/GETTING_STARTED.md)!
+The backend is a FastAPI application that serves as a middleware for the Topstep API, handling authentication, validation, and proxying requests while providing comprehensive API documentation via Swagger UI.
