@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { PrivacyProvider } from './context/PrivacyContext';
 import { ROUTES } from './constants';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -43,7 +44,9 @@ const App = () => {
   return (
     <Router>
       <AuthProvider>
-        <AppRoutes />
+        <PrivacyProvider>
+          <AppRoutes />
+        </PrivacyProvider>
       </AuthProvider>
     </Router>
   );
